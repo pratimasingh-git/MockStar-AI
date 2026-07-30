@@ -12,7 +12,7 @@ MockStar-AI/
 └── mockstar-frontend/    # Frontend UI (React/Next + shadcn)
 ```
 
-Each folder has its own `package.json` and is set up independently — see the setup instructions below for each.
+
 
 ## Tech stack
 
