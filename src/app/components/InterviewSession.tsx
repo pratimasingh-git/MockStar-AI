@@ -1,3 +1,4 @@
+import { FaceLandmarker, PoseLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import { useState, useEffect, useRef } from 'react';
 import { Mic, MicOff, Video, VideoOff, ChevronRight, Clock, Zap, Sparkles } from 'lucide-react';
 
@@ -63,6 +64,10 @@ export function InterviewSession({ resumeData, onComplete }: InterviewSessionPro
   const streamRef = useRef<MediaStream | null>(null);
   const recognitionRef = useRef<any>(null);
 
+  const faceLandmarkerRef = useRef<FaceLandmarker | null>(null);
+  const poseLandmarkerRef = useRef<PoseLandmarker | null>(null);
+  const modelsReadyRef = useRef(false);
+
   // ─────────────────────────────────────────────────────────
   // 1. Start the interview session + get the first question
   // ─────────────────────────────────────────────────────────
@@ -103,7 +108,50 @@ export function InterviewSession({ resumeData, onComplete }: InterviewSessionPro
       setLoadingQuestion(false);
     }
   }
+// ─────────────────────────────────────────────────────────
+  // Load MediaPipe face + pose models once on mount
+  // ─────────────────────────────────────────────────────────
+  useEffect(() => {
+    async function loadModels() {
+      try {
+        const vision = await FilesetResolver.forVisionTasks(
+          'https://cdn.jsdelivr.net/npm/@mediapipe/tasks-vision@0.10.14/wasm'
+        );
 
+        faceLandmarkerRef.current = await FaceLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath:
+              'https://storage.googleapis.com/mediapipe-models/face_landmarker/face_landmarker/float16/1/face_landmarker.task',
+            delegate: 'GPU',
+          },
+          outputFaceBlendshapes: true,
+          runningMode: 'VIDEO',
+          numFaces: 1,
+        });
+
+        poseLandmarkerRef.current = await PoseLandmarker.createFromOptions(vision, {
+          baseOptions: {
+            modelAssetPath:
+              'https://storage.googleapis.com/mediapipe-models/pose_landmarker/pose_landmarker_lite/float16/1/pose_landmarker_lite.task',
+            delegate: 'GPU',
+          },
+          runningMode: 'VIDEO',
+          numPoses: 1,
+        });
+
+        modelsReadyRef.current = true;
+        console.log('MediaPipe models loaded successfully');
+      } catch (err) {
+        console.error('Failed to load MediaPipe models:', err);
+      }
+    }
+    loadModels();
+
+    return () => {
+      faceLandmarkerRef.current?.close();
+      poseLandmarkerRef.current?.close();
+    };
+  }, []);
   // ─────────────────────────────────────────────────────────
   // 2. Real camera access
   // ─────────────────────────────────────────────────────────
@@ -150,14 +198,17 @@ export function InterviewSession({ resumeData, onComplete }: InterviewSessionPro
     recognition.interimResults = true;
     recognition.lang = 'en-US';
 
-    recognition.onresult = (event: any) => {
-      let transcript = '';
+   recognition.onresult = (event: any) => {
+      let finalTranscript = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
-        transcript += event.results[i][0].transcript;
+        if (event.results[i].isFinal) {
+          finalTranscript += event.results[i][0].transcript;
+        }
       }
-      setAnswer(prev => (prev ? prev + ' ' : '') + transcript);
+      if (finalTranscript) {
+        setAnswer(prev => (prev ? prev + ' ' : '') + finalTranscript.trim());
+      }
     };
-
     recognitionRef.current = recognition;
   }, []);
 
@@ -182,16 +233,64 @@ export function InterviewSession({ resumeData, onComplete }: InterviewSessionPro
   //    MediaPipe landmark math when that's wired in.
   // ─────────────────────────────────────────────────────────
   function computeScoresFromVideoFrame() {
-    if (!videoOn || !streamRef.current) {
+    if (!videoOn || !streamRef.current || !modelsReadyRef.current || !videoRef.current) {
       return { eyeContact: 0, posture: 0, expressiveness: 0, confidence: 0 };
     }
-    // Placeholder until MediaPipe is wired in — replace this return
-    // with real landmark-derived scores.
+
+    const video = videoRef.current;
+    if (video.readyState < 2) {
+      return scores; // video not ready yet this tick, keep last known scores
+    }
+
+    const timestamp = performance.now();
+
+    // ── Face: eye contact + expressiveness from blendshapes ──
+    let eyeContact = 0;
+    let expressiveness = 0;
+
+    const faceResult = faceLandmarkerRef.current?.detectForVideo(video, timestamp);
+    const blendshapes = faceResult?.faceBlendshapes?.[0]?.categories;
+
+    if (blendshapes) {
+      const get = (name: string) => blendshapes.find(c => c.categoryName === name)?.score ?? 0;
+
+      // gaze deviation from center — lower deviation = better eye contact
+      const gazeDeviation =
+        (get('eyeLookOutLeft') + get('eyeLookInLeft') + get('eyeLookUpLeft') + get('eyeLookDownLeft') +
+         get('eyeLookOutRight') + get('eyeLookInRight') + get('eyeLookUpRight') + get('eyeLookDownRight')) / 8;
+      eyeContact = Math.max(0, Math.min(100, 100 - gazeDeviation * 140));
+
+      // facial animation — smiling, brow movement, jaw movement
+      const animation =
+        (get('mouthSmileLeft') + get('mouthSmileRight') + get('browInnerUp') + get('jawOpen')) / 4;
+      expressiveness = Math.max(0, Math.min(100, animation * 180));
+    }
+
+    // ── Pose: posture from shoulder/head alignment ──
+    let posture = 0;
+    const poseResult = poseLandmarkerRef.current?.detectForVideo(video, timestamp);
+    const landmarks = poseResult?.landmarks?.[0];
+
+    if (landmarks) {
+      const leftShoulder = landmarks[11];
+      const rightShoulder = landmarks[12];
+      const nose = landmarks[0];
+
+      const shoulderTilt = Math.abs(leftShoulder.y - rightShoulder.y);
+      const shoulderMidX = (leftShoulder.x + rightShoulder.x) / 2;
+      const headOffset = Math.abs(nose.x - shoulderMidX);
+
+      posture = Math.max(0, Math.min(100, 100 - (shoulderTilt * 300 + headOffset * 300)));
+    }
+
+    // ── Confidence: composite of the above ──
+    const confidence = Math.round((eyeContact + posture + expressiveness) / 3);
+
     return {
-      eyeContact: 70,
-      posture: 65,
-      expressiveness: 60,
-      confidence: 68,
+      eyeContact: Math.round(eyeContact),
+      posture: Math.round(posture),
+      expressiveness: Math.round(expressiveness),
+      confidence,
     };
   }
 
@@ -201,7 +300,7 @@ export function InterviewSession({ resumeData, onComplete }: InterviewSessionPro
       setScores(computeScoresFromVideoFrame());
     }, 1300);
     return () => clearInterval(t);
-  }, [videoOn]);
+  }, [videoOn, scores]);
 
   // send a body-language snapshot to the backend every 4s
   useEffect(() => {
@@ -274,8 +373,10 @@ export function InterviewSession({ resumeData, onComplete }: InterviewSessionPro
 
         onComplete({
           report: endData.report,
+          overallScore: endData.report.final_score,
           bodyLanguageScore: scores,
           duration: timer,
+          answers: endData.qna.map((qa: any) => qa.answer_text),
         });
       }
     } catch (err) {
@@ -381,7 +482,7 @@ export function InterviewSession({ resumeData, onComplete }: InterviewSessionPro
             </div>
           </div>
 
-          <div style={{ padding: '16px 20px', flex: 1, display: 'flex', flexDirection: 'column' }}>
+          <div style={{ padding: '16px 20px', flex: 1, minHeight: 0, overflowY: 'auto', display: 'flex', flexDirection: 'column' }}>
             <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, letterSpacing: '0.15em', textTransform: 'uppercase', color: '#8b7aad', marginBottom: 16 }}>Body Language · Live</p>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 16, flex: 1 }}>
               {METRICS.map(m => {
@@ -417,7 +518,7 @@ export function InterviewSession({ resumeData, onComplete }: InterviewSessionPro
         </aside>
 
         {/* Main */}
-        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+        <div style={{ flex: 1, display: 'flex', flexDirection: 'column', overflowY: 'auto' }}>
 
           <div style={{ padding: '36px 48px 32px', borderBottom: '1px solid rgba(168,85,247,0.12)', background: 'linear-gradient(180deg, #0c0820 0%, #07050f 100%)', flexShrink: 0 }}>
             <div style={{ maxWidth: 680, opacity: qVisible ? 1 : 0, transform: qVisible ? 'none' : 'translateY(-8px)', transition: 'all 0.25s ease' }}>
@@ -441,7 +542,7 @@ export function InterviewSession({ resumeData, onComplete }: InterviewSessionPro
             </div>
           </div>
 
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '28px 48px', overflow: 'hidden' }}>
+          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '28px 48px', overflow: 'visible' }}>
             <div style={{ maxWidth: 680, flex: 1, display: 'flex', flexDirection: 'column' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
                 <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 10, letterSpacing: '0.15em', textTransform: 'uppercase', color: '#8b7aad' }}>Your Answer</span>

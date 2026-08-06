@@ -1,6 +1,34 @@
 const axios = require('axios');
 require('dotenv').config();
 
+function extractJson(text) {
+  const start = text.indexOf('{');
+  const end = text.lastIndexOf('}');
+  if (start === -1 || end === -1) {
+    throw new Error('AI did not return a JSON object. Raw reply: ' + text.slice(0, 200));
+  }
+  return JSON.parse(text.slice(start, end + 1));
+}
+
+async function callGroq(prompt, temperature) {
+  const response = await axios.post(
+    'https://api.groq.com/openai/v1/chat/completions',
+    {
+      model: 'llama-3.3-70b-versatile',
+      messages: [{ role: 'user', content: prompt }],
+      temperature,
+      response_format: { type: 'json_object' }
+    },
+    {
+      headers: {
+        'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
+        'Content-Type': 'application/json'
+      }
+    }
+  );
+  return response.data.choices[0].message.content;
+}
+
 async function scoreResume(resumeText, targetRole) {
   const prompt = `You are an expert HR recruiter and ATS (Applicant Tracking System) evaluator.
 
@@ -20,30 +48,9 @@ Respond ONLY with a valid JSON object (no extra text, no markdown, no backticks)
 
 Base your evaluation on: relevance of skills/experience to the role, use of quantifiable achievements, clarity, keyword match for the role, and overall professionalism.`;
 
-  const response = await axios.post(
-    'https://api.groq.com/openai/v1/chat/completions',
-    {
-      model: 'llama-3.3-70b-versatile',
-      messages: [{ role: 'user', content: prompt }],
-      temperature: 0.3
-    },
-    {
-      headers: {
-        'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
-        'Content-Type': 'application/json'
-      }
-    }
-  );
-
-  const aiReply = response.data.choices[0].message.content;
-
-  // clean up in case the AI adds markdown formatting around the JSON
-  const cleaned = aiReply.replace(/```json|```/g, '').trim();
-
-  return JSON.parse(cleaned);
+  const aiReply = await callGroq(prompt, 0.3);
+  return extractJson(aiReply);
 }
-
-module.exports = { scoreResume };
 
 async function generateQuestion(resumeText, targetRole, previousQuestions) {
   const prompt = `You are an experienced HR interviewer conducting a real mock interview for the role of "${targetRole}".
@@ -69,27 +76,9 @@ Respond ONLY with a valid JSON object (no extra text, no markdown, no backticks)
   "category": "behavioral" | "situational" | "technical" | "resume-specific"
 }`;
 
-  const response = await axios.post(
-    'https://api.groq.com/openai/v1/chat/completions',
-    {
-      model: 'llama-3.3-70b-versatile',
-      messages: [{ role: 'user', content: prompt }],
-      temperature: 0.7
-    },
-    {
-      headers: {
-        'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
-        'Content-Type': 'application/json'
-      }
-    }
-  );
-
-  const aiReply = response.data.choices[0].message.content;
-  const cleaned = aiReply.replace(/```json|```/g, '').trim();
-  return JSON.parse(cleaned);
+  const aiReply = await callGroq(prompt, 0.7);
+  return extractJson(aiReply);
 }
-
-module.exports = { scoreResume, generateQuestion };
 
 async function scoreAnswer(questionText, answerText, targetRole) {
   const prompt = `You are an experienced HR interviewer evaluating a candidate's answer during a mock interview for the role of "${targetRole}".
@@ -108,27 +97,10 @@ Respond ONLY with a valid JSON object (no extra text, no markdown, no backticks)
   "feedback": "a short, specific explanation (2-3 sentences) of what was good and what could be improved"
 }`;
 
-  const response = await axios.post(
-    'https://api.groq.com/openai/v1/chat/completions',
-    {
-      model: 'llama-3.3-70b-versatile',
-      messages: [{ role: 'user', content: prompt }],
-      temperature: 0.3
-    },
-    {
-      headers: {
-        'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
-        'Content-Type': 'application/json'
-      }
-    }
-  );
-
-  const aiReply = response.data.choices[0].message.content;
-  const cleaned = aiReply.replace(/```json|```/g, '').trim();
-  return JSON.parse(cleaned);
+  const aiReply = await callGroq(prompt, 0.3);
+  return extractJson(aiReply);
 }
 
-module.exports = { scoreResume, generateQuestion, scoreAnswer };
 async function generateFeedbackReport(questionsAndAnswers, avgBodyLanguage, roleApplied) {
   const qnaText = questionsAndAnswers
     .map((qa, i) => `Q${i + 1}: ${qa.question_text}\nAnswer: ${qa.answer_text}\nScore: ${qa.answer_score}/100`)
@@ -155,24 +127,8 @@ Write a final evaluation. Respond ONLY with a valid JSON object (no extra text, 
 
 Be specific and reference actual moments from the transcript and body language data, not generic advice.`;
 
-  const response = await axios.post(
-    'https://api.groq.com/openai/v1/chat/completions',
-    {
-      model: 'llama-3.3-70b-versatile',
-      messages: [{ role: 'user', content: prompt }],
-      temperature: 0.4
-    },
-    {
-      headers: {
-        'Authorization': `Bearer ${process.env.GROQ_API_KEY}`,
-        'Content-Type': 'application/json'
-      }
-    }
-  );
-
-  const aiReply = response.data.choices[0].message.content;
-  const cleaned = aiReply.replace(/```json|```/g, '').trim();
-  return JSON.parse(cleaned);
+  const aiReply = await callGroq(prompt, 0.4);
+  return extractJson(aiReply);
 }
 
 module.exports = { scoreResume, generateQuestion, scoreAnswer, generateFeedbackReport };

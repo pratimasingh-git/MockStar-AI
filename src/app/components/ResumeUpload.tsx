@@ -120,6 +120,11 @@ function GradeRing({ score, active }: { score: number; active: boolean }) {
     </div>
   );
 }
+function authHeaders() {
+  const token = localStorage.getItem('mockstar_token');
+  return token ? { Authorization: `Bearer ${token}` } : {};
+}
+
 
 export function ResumeUpload({ onResumeUploaded }: ResumeUploadProps) {
   const [isDragging, setIsDragging] = useState(false);
@@ -127,8 +132,11 @@ export function ResumeUpload({ onResumeUploaded }: ResumeUploadProps) {
   const [scanState, setScanState] = useState<'idle' | 'scanning' | 'done'>('idle');
   const [ats, setAts] = useState<AtsResult | null>(null);
   const [isStarting, setIsStarting] = useState(false);
+
   const [chipDelays, setChipDelays] = useState<number[]>([]);
+  const [resumeRecord, setResumeRecord] = useState<any>(null);
   const [hoverCard, setHoverCard] = useState<number | null>(null);
+  const [targetRole, setTargetRole] = useState('');
   const mousePos = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
@@ -137,14 +145,51 @@ export function ResumeUpload({ onResumeUploaded }: ResumeUploadProps) {
     return () => window.removeEventListener('mousemove', move);
   }, []);
 
-  const handleFile = (file: File) => {
+  const handleFile = async (file: File) => {
     setUploadedFile(file);
     setScanState('scanning');
-    setTimeout(() => {
-      setAts(MOCK_ATS);
+
+    try {
+      const formData = new FormData();
+      formData.append('resume', file);
+      formData.append('target_role', targetRole);
+
+      const res = await fetch('http://localhost:5000/api/resume/upload', {
+        method: 'POST',
+        headers: authHeaders(),
+        body: formData,
+      });
+      const data = await res.json();
+
+      if (!res.ok) {
+        console.error('Resume upload failed:', data);
+        setScanState('idle');
+        return;
+      }
+
+      setResumeRecord(data.resume);
+
+      const reasons: string[] = JSON.parse(data.resume.strength_reasons || '[]');
+      const score = data.resume.strength_score ?? 0;
+
+      const realAts: AtsResult = {
+        overall: score,
+        format: score,
+        keywords: score,
+        skills: score,
+        readability: score,
+        grade: data.resume.ats_strength ?? 'N/A',
+        detectedSkills: [],
+        warnings: reasons,
+      };
+
+      setAts(realAts);
       setScanState('done');
-      setChipDelays(MOCK_ATS.detectedSkills.map((_, i) => 300 + i * 100));
-    }, 2000);
+      setChipDelays([]);
+    } catch (err) {
+      console.error('Failed to upload resume:', err);
+      setScanState('idle');
+    }
   };
   const handleDragOver = (e: React.DragEvent) => { e.preventDefault(); setIsDragging(true); };
   const handleDragLeave = () => setIsDragging(false);
@@ -159,8 +204,10 @@ export function ResumeUpload({ onResumeUploaded }: ResumeUploadProps) {
   };
   const handleStart = async () => {
     setIsStarting(true);
-    await new Promise(r => setTimeout(r, 900));
-    onResumeUploaded({ name: 'Jordan Rivera', position: 'Senior Product Manager', experience: '5 years', skills: MOCK_ATS.detectedSkills, education: 'MBA, Stanford GSB', projects: ['Mobile Payments', 'B2B Analytics', 'Onboarding Funnel'] });
+    onResumeUploaded({
+      id: resumeRecord.id,
+      target_role: resumeRecord.target_role,
+    });
   };
 
   const features = [
@@ -281,7 +328,24 @@ export function ResumeUpload({ onResumeUploaded }: ResumeUploadProps) {
                 {scanState === 'done' ? "Here's how your resume scores against applicant tracking systems." : "We'll scan it for ATS compatibility, then build your personalised interview."}
               </p>
             </div>
-
+{scanState === 'idle' && (
+  <div style={{ marginBottom: 16 }}>
+    <label style={{ display: 'block', fontSize: 13, color: '#8b7aad', marginBottom: 8 }}>
+      What role are you applying for?
+    </label>
+    <input
+      type="text"
+      value={targetRole}
+      onChange={(e) => setTargetRole(e.target.value)}
+      placeholder="e.g. Senior Product Manager"
+      style={{
+        width: '100%', padding: '12px 16px', borderRadius: 12,
+        background: 'rgba(168,85,247,0.05)', border: '1px solid rgba(168,85,247,0.25)',
+        color: '#f0ebff', fontSize: 14, outline: 'none',
+      }}
+    />
+  </div>
+)}
             {/* Drop zone */}
             {scanState === 'idle' && (
               <label style={{ display: 'block', cursor: 'pointer' }}>

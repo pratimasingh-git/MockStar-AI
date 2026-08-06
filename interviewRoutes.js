@@ -69,11 +69,10 @@ router.get('/:id/next-question', authMiddleware, async (req, res) => {
       [sessionId, aiResult.question, aiResult.category, nextOrderIndex]
     );
 
-    res.json({
+   res.json({
       message: 'Question generated',
       question: insertResult.rows[0]
     });
-
   } catch (err) {
     console.error(err);
     res.status(500).json({ message: 'Something went wrong', error: err.message });
@@ -229,7 +228,8 @@ router.post('/:id/end', authMiddleware, async (req, res) => {
 
     res.json({
       message: 'Interview completed',
-      report: reportResult.rows[0]
+      report: reportResult.rows[0],
+      qna: questionsAndAnswers
     });
 
   } catch (err) {

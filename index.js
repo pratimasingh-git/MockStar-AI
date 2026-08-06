@@ -1,12 +1,20 @@
+const cors = require('cors');
 const interviewRoutes = require('./interviewRoutes');
 const resumeRoutes = require('./resumeRoutes');
 const jwt = require('jsonwebtoken');
 const express = require('express');
-const bcrypt = require('bcrypt');
+const bcrypt = require('bcryptjs');
 const pool = require('./db');
 require('dotenv').config();
 
 const app = express();
+app.use(cors({
+  origin: 'http://localhost:5173',
+  credentials: true
+}));
+app.use(express.json());
+app.use('/api/resume', resumeRoutes);
+app.use('/api/interview', interviewRoutes);
 app.use(express.json());
 app.use('/api/resume', resumeRoutes);
 app.use('/api/interview', interviewRoutes);
@@ -55,7 +63,7 @@ app.post('/api/auth/signup', async (req, res) => {
   }
 });
 
-app.listen(5000, () => console.log('Server running on port 5000'));
+
 
 // NEW: login route
 app.post('/api/auth/login', async (req, res) => {
@@ -107,3 +115,4 @@ const authMiddleware = require('./authMiddleware');
 app.get('/api/protected-test', authMiddleware, (req, res) => {
   res.json({ message: 'You are authenticated!', user: req.user });
 });
+app.listen(5000, () => console.log('Server running on port 5000'));

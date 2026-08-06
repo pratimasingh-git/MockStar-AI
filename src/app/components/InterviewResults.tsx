@@ -1,6 +1,7 @@
 import { RotateCcw, Download, CheckCircle2, AlertTriangle, Lightbulb, Clock, MessageSquare, Zap, Trophy, Star } from 'lucide-react';
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, ResponsiveContainer, Tooltip } from 'recharts';
 import { useState, useEffect } from 'react';
+import jsPDF from 'jspdf';
 
 interface InterviewResultsProps {
   results: any;
@@ -21,11 +22,7 @@ const METRIC_COLORS: Record<string, string> = {
   confidence: '#4ade80',
 };
 
-const FEEDBACK = [
-  { icon: CheckCircle2, color: '#4ade80', bg: 'rgba(74,222,128,0.07)', border: 'rgba(74,222,128,0.2)', label: 'Strengths', emoji: '💪', body: "Solid eye contact and composed posture throughout. Confidence held well under sustained questioning, with clear structured answers backed by concrete examples." },
-  { icon: AlertTriangle, color: '#f59e0b', bg: 'rgba(245,158,11,0.07)', border: 'rgba(245,158,11,0.2)', label: 'Areas to Improve', emoji: '🎯', body: 'Expressiveness dipped on reflective questions. Vary your vocal pace when narrating past experiences. Avoid trailing off at sentence ends.' },
-  { icon: Lightbulb, color: '#22d3ee', bg: 'rgba(34,211,238,0.07)', border: 'rgba(34,211,238,0.2)', label: 'Next Steps', emoji: '🚀', body: 'Practice the STAR method — your answers sometimes lacked a clear Result. Re-run this session after two days of prep and compare your score.' },
-];
+
 
 function useCountUp(target: number, duration = 1300) {
   const [val, setVal] = useState(0);
@@ -97,10 +94,103 @@ export function InterviewResults({ results, onRestart }: InterviewResultsProps) 
   const [confetti, setConfetti] = useState(false);
   const [tab, setTab] = useState<'breakdown' | 'answers'>('breakdown');
 
+  const FEEDBACK = [
+  { icon: CheckCircle2, color: '#4ade80', bg: 'rgba(74,222,128,0.07)', border: 'rgba(74,222,128,0.2)', label: 'Strengths', emoji: '💪', body: JSON.parse(results.report.strengths).join(' ') },
+  { icon: AlertTriangle, color: '#f59e0b', bg: 'rgba(245,158,11,0.07)', border: 'rgba(245,158,11,0.2)', label: 'Areas to Improve', emoji: '🎯', body: JSON.parse(results.report.weaknesses).join(' ') },
+  { icon: Lightbulb, color: '#22d3ee', bg: 'rgba(34,211,238,0.07)', border: 'rgba(34,211,238,0.2)', label: 'Next Steps', emoji: '🚀', body: JSON.parse(results.report.improvement_tips).join(' ') },
+];
+
   useEffect(() => {
     setConfetti(true);
     setTimeout(() => setConfetti(false), 3000);
   }, []);
+  function handleExportPDF() {
+    const doc = new jsPDF();
+    const pageWidth = doc.internal.pageSize.getWidth();
+    let y = 20;
+
+    const addWrappedText = (text: string, x: number, maxWidth: number, lineHeight = 6) => {
+      const lines = doc.splitTextToSize(text, maxWidth);
+      doc.text(lines, x, y);
+      y += lines.length * lineHeight;
+    };
+
+    // Header
+    doc.setFontSize(20);
+    doc.setFont('helvetica', 'bold');
+    doc.text('MockStar — Interview Report', 20, y);
+    y += 12;
+
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100);
+    doc.text(`Generated: ${new Date().toLocaleDateString()}`, 20, y);
+    y += 12;
+
+    // Overall score
+    doc.setTextColor(0);
+    doc.setFontSize(14);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Overall Score: ${results.overallScore} / 100`, 20, y);
+    y += 10;
+
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Duration: ${Math.floor(results.duration / 60)}m ${results.duration % 60}s`, 20, y);
+    y += 6;
+    doc.text(`Questions Answered: ${results.answers.length}`, 20, y);
+    y += 12;
+
+    // Body language breakdown
+    doc.setFontSize(14);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Body Language Breakdown', 20, y);
+    y += 8;
+
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'normal');
+    Object.entries(results.bodyLanguageScore).forEach(([key, val]: [string, any]) => {
+      doc.text(`${METRIC_LABELS[key] ?? key}: ${Math.floor(val)}%`, 20, y);
+      y += 6;
+    });
+    y += 8;
+
+    // Feedback sections
+    FEEDBACK.forEach(item => {
+      if (y > 260) { doc.addPage(); y = 20; }
+      doc.setFontSize(13);
+      doc.setFont('helvetica', 'bold');
+      doc.text(item.label, 20, y);
+      y += 7;
+
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+      addWrappedText(item.body, 20, pageWidth - 40);
+      y += 6;
+    });
+
+    // Answers
+    if (y > 250) { doc.addPage(); y = 20; }
+    doc.setFontSize(14);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Your Answers', 20, y);
+    y += 8;
+
+    results.answers.forEach((ans: string, i: number) => {
+      if (y > 260) { doc.addPage(); y = 20; }
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.text(`Q${i + 1}:`, 20, y);
+      y += 6;
+
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+      addWrappedText(ans || 'No answer recorded', 20, pageWidth - 40);
+      y += 6;
+    });
+
+    doc.save('mockstar-interview-report.pdf');
+  }
 
   const radarData = Object.entries(results.bodyLanguageScore).map(([key, val]: [string, any]) => ({
     metric: METRIC_LABELS[key] ?? key,
@@ -160,7 +250,7 @@ export function InterviewResults({ results, onRestart }: InterviewResultsProps) 
             <span style={{ fontFamily: "'Bricolage Grotesque', sans-serif", fontWeight: 700, fontSize: 16, color: '#f0ebff' }}>MockStar</span>
           </div>
           <div style={{ display: 'flex', gap: 10 }}>
-            <button onClick={() => {}} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 16px', borderRadius: 10, border: '1px solid rgba(168,85,247,0.25)', background: 'transparent', cursor: 'pointer', color: '#8b7aad', fontSize: 13, fontFamily: "'DM Sans', sans-serif", fontWeight: 500 }}>
+            <button onClick={handleExportPDF} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 16px', borderRadius: 10, border: '1px solid rgba(168,85,247,0.25)', background: 'transparent', cursor: 'pointer', color: '#8b7aad', fontSize: 13, fontFamily: "'DM Sans', sans-serif", fontWeight: 500 }}>
               <Download style={{ width: 13, height: 13 }} /> Export PDF
             </button>
             <button onClick={onRestart} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 18px', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg, #a855f7, #e879f9)', cursor: 'pointer', color: '#fff', fontSize: 13, fontFamily: "'Bricolage Grotesque', sans-serif", fontWeight: 700, boxShadow: '0 0 16px rgba(168,85,247,0.4)' }}>
@@ -330,7 +420,7 @@ export function InterviewResults({ results, onRestart }: InterviewResultsProps) 
               <RotateCcw style={{ width: 16, height: 16 }} />
               Practice Again
             </button>
-            <button style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 28px', borderRadius: 16, border: '1px solid rgba(168,85,247,0.25)', background: 'transparent', cursor: 'pointer', fontFamily: "'DM Sans', sans-serif", fontWeight: 500, fontSize: 14, color: '#8b7aad' }}>
+           <button onClick={handleExportPDF} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 28px', borderRadius: 16, border: '1px solid rgba(168,85,247,0.25)', background: 'transparent', cursor: 'pointer', fontFamily: "'DM Sans', sans-serif", fontWeight: 500, fontSize: 14, color: '#8b7aad' }}>
               <Download style={{ width: 15, height: 15 }} /> Download Report
             </button>
           </div>

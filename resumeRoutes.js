@@ -45,12 +45,12 @@ async function extractTextFromFile(filePath, originalName) {
   if (ext === '.pdf') {
     const dataBuffer = fs.readFileSync(filePath);
     const data = await pdfParse(dataBuffer);
-    return data.text;
+    return data.text.replace(/\u0000/g, '');
   }
 
   if (ext === '.docx') {
     const result = await mammoth.extractRawText({ path: filePath });
-    return result.value;
+    return result.value.replace(/\u0000/g, '');
   }
 
   return '';
