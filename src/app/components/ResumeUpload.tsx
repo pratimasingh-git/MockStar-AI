@@ -130,10 +130,7 @@ function authHeaders() {
   const token = localStorage.getItem('mockstar_token');
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
-<<<<<<< HEAD
 
-=======
->>>>>>> 52bfccd1dfb2309d79f11e40d440b9d6d81863fb
 
 
 export function ResumeUpload({ onResumeUploaded, onSignOut }: ResumeUploadProps) {

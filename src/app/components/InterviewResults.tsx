@@ -112,11 +112,6 @@ export function InterviewResults({ results, onRestart, onSignOut }: InterviewRes
   ];
   const unlockedCount = ACHIEVEMENTS.filter(a => a.unlocked).length;
 
-  const FEEDBACK = [
-  { icon: CheckCircle2, color: '#4ade80', bg: 'rgba(74,222,128,0.07)', border: 'rgba(74,222,128,0.2)', label: 'Strengths', emoji: '💪', body: JSON.parse(results.report.strengths).join(' ') },
-  { icon: AlertTriangle, color: '#f59e0b', bg: 'rgba(245,158,11,0.07)', border: 'rgba(245,158,11,0.2)', label: 'Areas to Improve', emoji: '🎯', body: JSON.parse(results.report.weaknesses).join(' ') },
-  { icon: Lightbulb, color: '#22d3ee', bg: 'rgba(34,211,238,0.07)', border: 'rgba(34,211,238,0.2)', label: 'Next Steps', emoji: '🚀', body: JSON.parse(results.report.improvement_tips).join(' ') },
-];
 
   const FEEDBACK = [
   { icon: CheckCircle2, color: '#4ade80', bg: 'rgba(74,222,128,0.07)', border: 'rgba(74,222,128,0.2)', label: 'Strengths', emoji: '💪', body: JSON.parse(results.report.strengths).join(' ') },
@@ -292,14 +287,13 @@ export function InterviewResults({ results, onRestart, onSignOut }: InterviewRes
             </div>
             <span style={{ fontFamily: "'Bricolage Grotesque', sans-serif", fontWeight: 700, fontSize: 16, color: '#f0ebff' }}>MockStar</span>
           </div>
-<<<<<<< HEAD
-          <div style={{ display: 'flex', gap: 10 }}>
+
 =======
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <UserBadge user={getCurrentUser()} compact />
             <GameHUD />
             <SignOutButton onSignOut={onSignOut} compact />
->>>>>>> 52bfccd1dfb2309d79f11e40d440b9d6d81863fb
+ 52bfccd1dfb2309d79f11e40d440b9d6d81863fb
             <button onClick={handleExportPDF} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 16px', borderRadius: 10, border: '1px solid rgba(168,85,247,0.25)', background: 'transparent', cursor: 'pointer', color: '#8b7aad', fontSize: 13, fontFamily: "'DM Sans', sans-serif", fontWeight: 500 }}>
               <Download style={{ width: 13, height: 13 }} /> Export PDF
             </button>
