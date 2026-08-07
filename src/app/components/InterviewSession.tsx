@@ -1,6 +1,21 @@
 import { FaceLandmarker, PoseLandmarker, FilesetResolver } from '@mediapipe/tasks-vision';
 import { useState, useEffect, useRef } from 'react';
+<<<<<<< HEAD
 import { Mic, MicOff, Video, VideoOff, ChevronRight, Clock, Zap, Sparkles } from 'lucide-react';
+=======
+import { Mic, MicOff, Video, VideoOff, ChevronRight, Clock, Zap, Sparkles, Star as StarIcon } from 'lucide-react';
+import { MockStarLogo } from './MockStarLogo';
+import { GameHUD, addXP, bumpStreak } from './GameHUD';
+import { SignOutButton } from './SignOutButton';
+import { UserBadge } from './UserBadge';
+import { getCurrentUser } from '../lib/authUser';
+
+// ─────────────────────────────────────────────────────────────
+// CONFIG — point this at your real backend
+// ─────────────────────────────────────────────────────────────
+const API_BASE = 'http://localhost:5000';
+const TOTAL_QUESTIONS = 5; // how many questions before the interview ends
+>>>>>>> 52bfccd1dfb2309d79f11e40d440b9d6d81863fb
 
 // ─────────────────────────────────────────────────────────────
 // CONFIG — point this at your real backend
@@ -11,6 +26,7 @@ const TOTAL_QUESTIONS = 5; // how many questions before the interview ends
 interface InterviewSessionProps {
   resumeData: any; // expected shape: { id, target_role, ... } — the resume record returned by /api/resume/upload
   onComplete: (results: any) => void;
+  onSignOut: () => void;
 }
 
 const METRICS = [
@@ -42,7 +58,11 @@ function authHeaders() {
   };
 }
 
+<<<<<<< HEAD
 export function InterviewSession({ resumeData, onComplete }: InterviewSessionProps) {
+=======
+export function InterviewSession({ resumeData, onComplete, onSignOut }: InterviewSessionProps) {
+>>>>>>> 52bfccd1dfb2309d79f11e40d440b9d6d81863fb
   // ── real session / question state ──
   const [sessionId, setSessionId] = useState<number | null>(null);
   const [currentQuestion, setCurrentQuestion] = useState<{ id: number; question_text: string } | null>(null);
@@ -352,6 +372,11 @@ export function InterviewSession({ resumeData, onComplete }: InterviewSessionPro
 
       setAnswer('');
       const nextIndex = questionIndex + 1;
+<<<<<<< HEAD
+=======
+      addXP(15);
+      bumpStreak();
+>>>>>>> 52bfccd1dfb2309d79f11e40d440b9d6d81863fb
 
       if (nextIndex < TOTAL_QUESTIONS) {
         setQVisible(false);
@@ -370,6 +395,10 @@ export function InterviewSession({ resumeData, onComplete }: InterviewSessionPro
 
         streamRef.current?.getTracks().forEach(track => track.stop());
         recognitionRef.current?.stop();
+<<<<<<< HEAD
+=======
+        addXP(50); // completion bonus
+>>>>>>> 52bfccd1dfb2309d79f11e40d440b9d6d81863fb
 
         onComplete({
           report: endData.report,
@@ -413,14 +442,15 @@ export function InterviewSession({ resumeData, onComplete }: InterviewSessionPro
           <div style={{ padding: '20px 20px 18px', borderBottom: '1px solid rgba(168,85,247,0.12)' }}>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                <div style={{ width: 26, height: 26, borderRadius: 8, background: 'linear-gradient(135deg, #a855f7, #e879f9)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 12px rgba(168,85,247,0.5)' }}>
-                  <Zap style={{ width: 13, height: 13, color: '#fff' }} />
+                <div style={{ borderRadius: 8, boxShadow: '0 0 12px rgba(168,85,247,0.5)', flexShrink: 0 }}>
+                  <MockStarLogo size={26} />
                 </div>
                 <span style={{ fontFamily: "'Bricolage Grotesque', sans-serif", fontWeight: 700, fontSize: 14, color: '#f0ebff' }}>MockStar</span>
               </div>
               <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: '#8b7aad' }}>{fmt(timer)}</span>
             </div>
 
+<<<<<<< HEAD
             <div style={{ display: 'flex', gap: 4, marginBottom: 8 }}>
               {Array.from({ length: TOTAL_QUESTIONS }).map((_, i) => (
                 <div key={i} style={{ flex: 1, height: 4, borderRadius: 4, position: 'relative', overflow: 'hidden', background: 'rgba(168,85,247,0.12)' }}>
@@ -430,6 +460,53 @@ export function InterviewSession({ resumeData, onComplete }: InterviewSessionPro
               ))}
             </div>
             <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: '#8b7aad' }}>Q{questionIndex + 1} / {TOTAL_QUESTIONS}</p>
+=======
+            <div style={{ marginBottom: 10 }}>
+              <UserBadge user={getCurrentUser()} compact />
+            </div>
+
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 14 }}>
+              <GameHUD size="sm" />
+              <SignOutButton onSignOut={onSignOut} compact />
+            </div>
+
+            {/* Quest progress — each star is a question, filled ones are conquered */}
+            <div style={{ display: 'flex', gap: 6, marginBottom: 8 }}>
+              {Array.from({ length: TOTAL_QUESTIONS }).map((_, i) => {
+                const done = i < questionIndex;
+                const active = i === questionIndex;
+                return (
+                  <div
+                    key={i}
+                    style={{
+                      flex: 1,
+                      display: 'flex',
+                      flexDirection: 'column',
+                      alignItems: 'center',
+                      gap: 4,
+                    }}
+                  >
+                    <StarIcon
+                      style={{
+                        width: 15,
+                        height: 15,
+                        color: done || active ? '#e879f9' : '#3d3358',
+                        fill: done ? '#e879f9' : active ? 'rgba(232,121,249,0.35)' : 'none',
+                        filter: done ? 'drop-shadow(0 0 5px rgba(232,121,249,0.7))' : 'none',
+                        animation: active ? 'pulseOrb 1.6s ease-in-out infinite' : 'none',
+                        transition: 'all 0.3s ease',
+                      }}
+                    />
+                    <div style={{ width: '100%', height: 3, borderRadius: 3, overflow: 'hidden', background: 'rgba(168,85,247,0.12)' }}>
+                      {done && <div style={{ height: '100%', background: 'linear-gradient(90deg, #a855f7, #e879f9)', boxShadow: '0 0 6px rgba(168,85,247,0.6)' }} />}
+                      {active && <div style={{ height: '100%', background: 'linear-gradient(90deg, #a855f7, #e879f9)', backgroundSize: '200% 100%', animation: 'gradShift 2s linear infinite', opacity: 0.6 }} />}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <p style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: '#8b7aad' }}>Quest {questionIndex + 1} / {TOTAL_QUESTIONS} · <span style={{ color: '#4ade80' }}>+15 XP</span> per answer</p>
+>>>>>>> 52bfccd1dfb2309d79f11e40d440b9d6d81863fb
           </div>
 
           {/* Webcam — now a REAL <video> element bound to the mic/camera stream */}

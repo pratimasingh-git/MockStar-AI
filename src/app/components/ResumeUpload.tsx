@@ -1,8 +1,14 @@
 import { Upload, FileText, X, Eye, BarChart2, Sparkles, AlertCircle, Zap, Star } from 'lucide-react';
+import { MockStarLogo } from './MockStarLogo';
+import { GameHUD } from './GameHUD';
+import { SignOutButton } from './SignOutButton';
+import { UserBadge } from './UserBadge';
+import { getCurrentUser } from '../lib/authUser';
 import { useState, useEffect, useRef } from 'react';
 
 interface ResumeUploadProps {
   onResumeUploaded: (resumeData: any) => void;
+  onSignOut: () => void;
 }
 
 interface AtsResult {
@@ -124,9 +130,13 @@ function authHeaders() {
   const token = localStorage.getItem('mockstar_token');
   return token ? { Authorization: `Bearer ${token}` } : {};
 }
+<<<<<<< HEAD
+
+=======
+>>>>>>> 52bfccd1dfb2309d79f11e40d440b9d6d81863fb
 
 
-export function ResumeUpload({ onResumeUploaded }: ResumeUploadProps) {
+export function ResumeUpload({ onResumeUploaded, onSignOut }: ResumeUploadProps) {
   const [isDragging, setIsDragging] = useState(false);
   const [uploadedFile, setUploadedFile] = useState<File | null>(null);
   const [scanState, setScanState] = useState<'idle' | 'scanning' | 'done'>('idle');
@@ -138,6 +148,7 @@ export function ResumeUpload({ onResumeUploaded }: ResumeUploadProps) {
   const [hoverCard, setHoverCard] = useState<number | null>(null);
   const [targetRole, setTargetRole] = useState('');
   const mousePos = useRef({ x: 0, y: 0 });
+  const user = getCurrentUser();
 
   useEffect(() => {
     const move = (e: MouseEvent) => { mousePos.current = { x: e.clientX, y: e.clientY }; };
@@ -246,12 +257,19 @@ export function ResumeUpload({ onResumeUploaded }: ResumeUploadProps) {
         {/* Left — brand */}
         <div className="relative z-10 flex flex-col justify-between p-12 lg:p-16 w-full lg:w-1/2" style={{ borderRight: '1px solid rgba(168,85,247,0.12)' }}>
 
-          {/* Logo */}
-          <div className="flex items-center gap-2.5">
-            <div style={{ width: 32, height: 32, borderRadius: 10, background: 'linear-gradient(135deg, #a855f7, #e879f9)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 20px rgba(168,85,247,0.5)' }}>
-              <Zap style={{ width: 16, height: 16, color: '#fff' }} />
+          {/* Logo + HUD */}
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2.5">
+              <div style={{ borderRadius: 10, boxShadow: '0 0 20px rgba(168,85,247,0.5)', flexShrink: 0 }}>
+                <MockStarLogo size={32} />
+              </div>
+              <span style={{ fontFamily: "'Bricolage Grotesque', sans-serif", fontWeight: 700, fontSize: 18, letterSpacing: '-0.02em', color: '#f0ebff' }}>MockStar</span>
             </div>
-            <span style={{ fontFamily: "'Bricolage Grotesque', sans-serif", fontWeight: 700, fontSize: 18, letterSpacing: '-0.02em', color: '#f0ebff' }}>MockStar</span>
+            <div className="flex items-center gap-3">
+              <UserBadge user={user} />
+              <GameHUD />
+              <SignOutButton onSignOut={onSignOut} compact />
+            </div>
           </div>
 
           {/* Hero text */}
