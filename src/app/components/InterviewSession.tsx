@@ -88,8 +88,7 @@ export function InterviewSession({ resumeData, onComplete, onSignOut }: Intervie
             role_applied: resumeData.target_role,
           }),
         });
-        // re-attach the stream any time the <video> element (re)mounts
- 
+
         const startData = await startRes.json();
         const newSessionId = startData.session.id;
         setSessionId(newSessionId);
@@ -116,7 +115,8 @@ export function InterviewSession({ resumeData, onComplete, onSignOut }: Intervie
       setLoadingQuestion(false);
     }
   }
-// ─────────────────────────────────────────────────────────
+
+  // ─────────────────────────────────────────────────────────
   // Load MediaPipe face + pose models once on mount
   // ─────────────────────────────────────────────────────────
   useEffect(() => {
@@ -160,6 +160,7 @@ export function InterviewSession({ resumeData, onComplete, onSignOut }: Intervie
       poseLandmarkerRef.current?.close();
     };
   }, []);
+
   // ─────────────────────────────────────────────────────────
   // 2. Real camera access
   // ─────────────────────────────────────────────────────────
@@ -184,8 +185,6 @@ export function InterviewSession({ resumeData, onComplete, onSignOut }: Intervie
     };
   }, []);
 
-  
-
   // ─────────────────────────────────────────────────────────
   // 3. Real speech-to-text (Web Speech API)
   //    NOTE: best support in Chrome/Edge. Falls back silently elsewhere.
@@ -202,7 +201,7 @@ export function InterviewSession({ resumeData, onComplete, onSignOut }: Intervie
     recognition.interimResults = true;
     recognition.lang = 'en-US';
 
-   recognition.onresult = (event: any) => {
+    recognition.onresult = (event: any) => {
       let finalTranscript = '';
       for (let i = event.resultIndex; i < event.results.length; i++) {
         if (event.results[i].isFinal) {
@@ -305,7 +304,8 @@ export function InterviewSession({ resumeData, onComplete, onSignOut }: Intervie
     }, 1300);
     return () => clearInterval(t);
   }, [videoOn, scores]);
-function toggleMic() {
+
+  function toggleMic() {
     const next = !isRecording;
     setIsRecording(next);
     streamRef.current?.getAudioTracks().forEach(track => { track.enabled = next; });
@@ -316,6 +316,7 @@ function toggleMic() {
     setVideoOn(next);
     streamRef.current?.getVideoTracks().forEach(track => { track.enabled = next; });
   }
+
   // send a body-language snapshot to the backend every 4s
   useEffect(() => {
     if (!sessionId) return;
@@ -438,7 +439,6 @@ function toggleMic() {
               <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 12, color: '#8b7aad' }}>{fmt(timer)}</span>
             </div>
 
-
             <div style={{ marginBottom: 10 }}>
               <UserBadge user={getCurrentUser()} compact />
             </div>
@@ -487,18 +487,25 @@ function toggleMic() {
 
           </div>
 
-          {/* Webcam — now a REAL <video> element bound to the mic/camera stream */}
+          {/* Webcam — a single, always-mounted <video> element bound to the mic/camera stream.
+              We toggle visibility with CSS (display) instead of unmounting it, so the ref
+              never goes stale and the stream doesn't need to be re-attached on every toggle. */}
           <div style={{ padding: '16px 20px', borderBottom: '1px solid rgba(168,85,247,0.12)' }}>
             <div style={{ position: 'relative', borderRadius: 16, overflow: 'hidden', aspectRatio: '16/9', background: 'radial-gradient(circle at center, #1a0d35 0%, #0a0718 100%)' }}>
+
+              <video
+                ref={videoRef}
+                autoPlay
+                playsInline
+                muted
+                style={{
+                  position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover',
+                  display: videoOn ? 'block' : 'none',
+                }}
+              />
+
               {videoOn ? (
                 <>
-                  <video
-                    ref={videoRef}
-                    autoPlay
-                    playsInline
-                    muted
-                    style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover' }}
-                  />
                   <div style={{ position: 'absolute', inset: 0, display: 'flex', alignItems: 'center', justifyContent: 'center', pointerEvents: 'none' }}>
                     <RadarRing size={120} delay={0} />
                     <RadarRing size={160} delay={1} />
