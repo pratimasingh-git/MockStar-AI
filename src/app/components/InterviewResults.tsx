@@ -288,7 +288,7 @@ export function InterviewResults({ results, onRestart, onSignOut }: InterviewRes
             <span style={{ fontFamily: "'Bricolage Grotesque', sans-serif", fontWeight: 700, fontSize: 16, color: '#f0ebff' }}>MockStar</span>
           </div>
 
-=======
+
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
             <UserBadge user={getCurrentUser()} compact />
             <GameHUD />
