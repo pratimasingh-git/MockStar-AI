@@ -1,2 +1,7 @@
 packages:
   - '.'
+allowBuilds:
+  bcrypt: false
+  core-js: true
+minimumReleaseAgeExclude:
+  - lucide-react@1.28.0

@@ -1,10 +1,17 @@
-import { RotateCcw, Download, CheckCircle2, AlertTriangle, Lightbulb, Clock, MessageSquare, Zap, Trophy, Star } from 'lucide-react';
+import { RotateCcw, Download, CheckCircle2, AlertTriangle, Lightbulb, Clock, MessageSquare, Zap, Trophy, Star, Lock } from 'lucide-react';
+import { MockStarLogo } from './MockStarLogo';
+import { GameHUD, addXP, levelFromXP, getXP } from './GameHUD';
+import { SignOutButton } from './SignOutButton';
+import { UserBadge } from './UserBadge';
+import { getCurrentUser } from '../lib/authUser';
 import { RadarChart, Radar, PolarGrid, PolarAngleAxis, ResponsiveContainer, Tooltip } from 'recharts';
 import { useState, useEffect } from 'react';
+import jsPDF from 'jspdf';
 
 interface InterviewResultsProps {
   results: any;
   onRestart: () => void;
+  onSignOut: () => void;
 }
 
 const METRIC_LABELS: Record<string, string> = {
@@ -21,11 +28,7 @@ const METRIC_COLORS: Record<string, string> = {
   confidence: '#4ade80',
 };
 
-const FEEDBACK = [
-  { icon: CheckCircle2, color: '#4ade80', bg: 'rgba(74,222,128,0.07)', border: 'rgba(74,222,128,0.2)', label: 'Strengths', emoji: '💪', body: "Solid eye contact and composed posture throughout. Confidence held well under sustained questioning, with clear structured answers backed by concrete examples." },
-  { icon: AlertTriangle, color: '#f59e0b', bg: 'rgba(245,158,11,0.07)', border: 'rgba(245,158,11,0.2)', label: 'Areas to Improve', emoji: '🎯', body: 'Expressiveness dipped on reflective questions. Vary your vocal pace when narrating past experiences. Avoid trailing off at sentence ends.' },
-  { icon: Lightbulb, color: '#22d3ee', bg: 'rgba(34,211,238,0.07)', border: 'rgba(34,211,238,0.2)', label: 'Next Steps', emoji: '🚀', body: 'Practice the STAR method — your answers sometimes lacked a clear Result. Re-run this session after two days of prep and compare your score.' },
-];
+
 
 function useCountUp(target: number, duration = 1300) {
   const [val, setVal] = useState(0);
@@ -93,14 +96,128 @@ function StatCard({ icon: Icon, label, value, color }: { icon: any; label: strin
   );
 }
 
-export function InterviewResults({ results, onRestart }: InterviewResultsProps) {
+export function InterviewResults({ results, onRestart, onSignOut }: InterviewResultsProps) {
   const [confetti, setConfetti] = useState(false);
   const [tab, setTab] = useState<'breakdown' | 'answers'>('breakdown');
+  const [showLevelUp, setShowLevelUp] = useState(false);
+
+  const bodyScores: Record<string, number> = results.bodyLanguageScore || {};
+  const ACHIEVEMENTS = [
+    { id: 'sharpshooter', label: 'Sharpshooter', emoji: '🎯', desc: 'Overall score 80+', unlocked: results.overallScore >= 80 },
+    { id: 'starPerformer', label: 'Star Performer', emoji: '⭐', desc: 'Overall score 90+', unlocked: results.overallScore >= 90 },
+    { id: 'eyeOfTheTiger', label: 'Eye of the Tiger', emoji: '👁', desc: 'Eye contact 75+', unlocked: (bodyScores.eyeContact || 0) >= 75 },
+    { id: 'steadyStance', label: 'Steady Stance', emoji: '🧍', desc: 'Posture 75+', unlocked: (bodyScores.posture || 0) >= 75 },
+    { id: 'confidentClose', label: 'Confident Close', emoji: '💪', desc: 'Confidence 75+', unlocked: (bodyScores.confidence || 0) >= 75 },
+    { id: 'firstQuest', label: 'First Quest Complete', emoji: '🏁', desc: 'Finish a mock interview', unlocked: true },
+  ];
+  const unlockedCount = ACHIEVEMENTS.filter(a => a.unlocked).length;
+
+  const FEEDBACK = [
+  { icon: CheckCircle2, color: '#4ade80', bg: 'rgba(74,222,128,0.07)', border: 'rgba(74,222,128,0.2)', label: 'Strengths', emoji: '💪', body: JSON.parse(results.report.strengths).join(' ') },
+  { icon: AlertTriangle, color: '#f59e0b', bg: 'rgba(245,158,11,0.07)', border: 'rgba(245,158,11,0.2)', label: 'Areas to Improve', emoji: '🎯', body: JSON.parse(results.report.weaknesses).join(' ') },
+  { icon: Lightbulb, color: '#22d3ee', bg: 'rgba(34,211,238,0.07)', border: 'rgba(34,211,238,0.2)', label: 'Next Steps', emoji: '🚀', body: JSON.parse(results.report.improvement_tips).join(' ') },
+];
 
   useEffect(() => {
     setConfetti(true);
     setTimeout(() => setConfetti(false), 3000);
+
+    const levelBefore = levelFromXP(getXP()).level;
+    const bonus = ACHIEVEMENTS.filter(a => a.unlocked).length * 10;
+    const newXp = addXP(bonus);
+    if (levelFromXP(newXp).level > levelBefore) {
+      setShowLevelUp(true);
+      setTimeout(() => setShowLevelUp(false), 3500);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
+  function handleExportPDF() {
+    const doc = new jsPDF();
+    const pageWidth = doc.internal.pageSize.getWidth();
+    let y = 20;
+
+    const addWrappedText = (text: string, x: number, maxWidth: number, lineHeight = 6) => {
+      const lines = doc.splitTextToSize(text, maxWidth);
+      doc.text(lines, x, y);
+      y += lines.length * lineHeight;
+    };
+
+    // Header
+    doc.setFontSize(20);
+    doc.setFont('helvetica', 'bold');
+    doc.text('MockStar — Interview Report', 20, y);
+    y += 12;
+
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'normal');
+    doc.setTextColor(100);
+    doc.text(`Generated: ${new Date().toLocaleDateString()}`, 20, y);
+    y += 12;
+
+    // Overall score
+    doc.setTextColor(0);
+    doc.setFontSize(14);
+    doc.setFont('helvetica', 'bold');
+    doc.text(`Overall Score: ${results.overallScore} / 100`, 20, y);
+    y += 10;
+
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'normal');
+    doc.text(`Duration: ${Math.floor(results.duration / 60)}m ${results.duration % 60}s`, 20, y);
+    y += 6;
+    doc.text(`Questions Answered: ${results.answers.length}`, 20, y);
+    y += 12;
+
+    // Body language breakdown
+    doc.setFontSize(14);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Body Language Breakdown', 20, y);
+    y += 8;
+
+    doc.setFontSize(11);
+    doc.setFont('helvetica', 'normal');
+    Object.entries(results.bodyLanguageScore).forEach(([key, val]: [string, any]) => {
+      doc.text(`${METRIC_LABELS[key] ?? key}: ${Math.floor(val)}%`, 20, y);
+      y += 6;
+    });
+    y += 8;
+
+    // Feedback sections
+    FEEDBACK.forEach(item => {
+      if (y > 260) { doc.addPage(); y = 20; }
+      doc.setFontSize(13);
+      doc.setFont('helvetica', 'bold');
+      doc.text(item.label, 20, y);
+      y += 7;
+
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+      addWrappedText(item.body, 20, pageWidth - 40);
+      y += 6;
+    });
+
+    // Answers
+    if (y > 250) { doc.addPage(); y = 20; }
+    doc.setFontSize(14);
+    doc.setFont('helvetica', 'bold');
+    doc.text('Your Answers', 20, y);
+    y += 8;
+
+    results.answers.forEach((ans: string, i: number) => {
+      if (y > 260) { doc.addPage(); y = 20; }
+      doc.setFontSize(11);
+      doc.setFont('helvetica', 'bold');
+      doc.text(`Q${i + 1}:`, 20, y);
+      y += 6;
+
+      doc.setFontSize(10);
+      doc.setFont('helvetica', 'normal');
+      addWrappedText(ans || 'No answer recorded', 20, pageWidth - 40);
+      y += 6;
+    });
+
+    doc.save('mockstar-interview-report.pdf');
+  }
 
   const radarData = Object.entries(results.bodyLanguageScore).map(([key, val]: [string, any]) => ({
     metric: METRIC_LABELS[key] ?? key,
@@ -124,6 +241,16 @@ export function InterviewResults({ results, onRestart }: InterviewResultsProps) 
         .fade-up { animation: fadeUp 0.5s ease-out both; }
         .tab-btn { transition: all 0.2s; }
       `}</style>
+
+      {/* Level up banner */}
+      {showLevelUp && (
+        <div style={{ position: 'fixed', top: 24, left: '50%', transform: 'translateX(-50%)', zIndex: 110, animation: 'fadeUp 0.4s ease-out both' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '12px 22px', borderRadius: 100, background: 'linear-gradient(135deg, #a855f7, #e879f9)', boxShadow: '0 0 30px rgba(168,85,247,0.7)' }}>
+            <Trophy style={{ width: 18, height: 18, color: '#fff' }} />
+            <span style={{ fontFamily: "'Bricolage Grotesque', sans-serif", fontWeight: 700, fontSize: 14, color: '#fff' }}>Level up! You're now LV {levelFromXP(getXP()).level}</span>
+          </div>
+        </div>
+      )}
 
       {/* Confetti */}
       {confetti && (
@@ -154,13 +281,16 @@ export function InterviewResults({ results, onRestart }: InterviewResultsProps) 
         {/* Nav */}
         <nav style={{ position: 'sticky', top: 0, zIndex: 10, padding: '16px 32px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '1px solid rgba(168,85,247,0.15)', backdropFilter: 'blur(20px)', background: 'rgba(7,5,15,0.85)' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
-            <div style={{ width: 28, height: 28, borderRadius: 8, background: 'linear-gradient(135deg, #a855f7, #e879f9)', display: 'flex', alignItems: 'center', justifyContent: 'center', boxShadow: '0 0 16px rgba(168,85,247,0.5)' }}>
-              <Zap style={{ width: 14, height: 14, color: '#fff' }} />
+            <div style={{ borderRadius: 8, boxShadow: '0 0 16px rgba(168,85,247,0.5)', flexShrink: 0 }}>
+              <MockStarLogo size={28} />
             </div>
             <span style={{ fontFamily: "'Bricolage Grotesque', sans-serif", fontWeight: 700, fontSize: 16, color: '#f0ebff' }}>MockStar</span>
           </div>
-          <div style={{ display: 'flex', gap: 10 }}>
-            <button onClick={() => {}} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 16px', borderRadius: 10, border: '1px solid rgba(168,85,247,0.25)', background: 'transparent', cursor: 'pointer', color: '#8b7aad', fontSize: 13, fontFamily: "'DM Sans', sans-serif", fontWeight: 500 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <UserBadge user={getCurrentUser()} compact />
+            <GameHUD />
+            <SignOutButton onSignOut={onSignOut} compact />
+            <button onClick={handleExportPDF} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 16px', borderRadius: 10, border: '1px solid rgba(168,85,247,0.25)', background: 'transparent', cursor: 'pointer', color: '#8b7aad', fontSize: 13, fontFamily: "'DM Sans', sans-serif", fontWeight: 500 }}>
               <Download style={{ width: 13, height: 13 }} /> Export PDF
             </button>
             <button onClick={onRestart} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 18px', borderRadius: 10, border: 'none', background: 'linear-gradient(135deg, #a855f7, #e879f9)', cursor: 'pointer', color: '#fff', fontSize: 13, fontFamily: "'Bricolage Grotesque', sans-serif", fontWeight: 700, boxShadow: '0 0 16px rgba(168,85,247,0.4)' }}>
@@ -212,6 +342,45 @@ export function InterviewResults({ results, onRestart }: InterviewResultsProps) 
                 </div>
               );
             })}
+          </div>
+
+          {/* Achievements */}
+          <div style={{ borderRadius: 24, padding: '24px 26px', marginBottom: 20, background: 'rgba(168,85,247,0.04)', border: '1px solid rgba(168,85,247,0.16)', animation: 'fadeUp 0.5s ease-out 0.12s both' }}>
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: 16 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <Trophy style={{ width: 15, height: 15, color: '#e879f9' }} />
+                <span style={{ fontFamily: "'Bricolage Grotesque', sans-serif", fontWeight: 700, fontSize: 14, color: '#f0ebff' }}>Achievements</span>
+              </div>
+              <span style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: '#8b7aad' }}>{unlockedCount} / {ACHIEVEMENTS.length} unlocked</span>
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 12 }}>
+              {ACHIEVEMENTS.map((a, i) => (
+                <div
+                  key={a.id}
+                  className="fade-up"
+                  style={{
+                    display: 'flex', alignItems: 'center', gap: 10, padding: '12px 14px', borderRadius: 14,
+                    background: a.unlocked ? 'rgba(232,121,249,0.08)' : 'rgba(255,255,255,0.02)',
+                    border: `1px solid ${a.unlocked ? 'rgba(232,121,249,0.35)' : 'rgba(168,85,247,0.1)'}`,
+                    animationDelay: `${0.15 + i * 0.05}s`,
+                    opacity: a.unlocked ? 1 : 0.55,
+                  }}
+                >
+                  <div style={{
+                    width: 32, height: 32, borderRadius: 10, flexShrink: 0,
+                    display: 'flex', alignItems: 'center', justifyContent: 'center', fontSize: 16,
+                    background: a.unlocked ? 'linear-gradient(135deg, #a855f7, #e879f9)' : 'rgba(255,255,255,0.05)',
+                    boxShadow: a.unlocked ? '0 0 12px rgba(168,85,247,0.5)' : 'none',
+                  }}>
+                    {a.unlocked ? a.emoji : <Lock style={{ width: 13, height: 13, color: '#4b3e72' }} />}
+                  </div>
+                  <div style={{ minWidth: 0 }}>
+                    <p style={{ fontFamily: "'DM Sans', sans-serif", fontWeight: 700, fontSize: 12.5, color: a.unlocked ? '#f0ebff' : '#6b5c8f', marginBottom: 2 }}>{a.label}</p>
+                    <p style={{ fontFamily: "'DM Sans', sans-serif", fontSize: 10.5, color: '#8b7aad' }}>{a.desc}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
           </div>
 
           {/* Second row of body language metrics */}
@@ -330,7 +499,7 @@ export function InterviewResults({ results, onRestart }: InterviewResultsProps) 
               <RotateCcw style={{ width: 16, height: 16 }} />
               Practice Again
             </button>
-            <button style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 28px', borderRadius: 16, border: '1px solid rgba(168,85,247,0.25)', background: 'transparent', cursor: 'pointer', fontFamily: "'DM Sans', sans-serif", fontWeight: 500, fontSize: 14, color: '#8b7aad' }}>
+           <button onClick={handleExportPDF} style={{ display: 'flex', alignItems: 'center', gap: 8, padding: '14px 28px', borderRadius: 16, border: '1px solid rgba(168,85,247,0.25)', background: 'transparent', cursor: 'pointer', fontFamily: "'DM Sans', sans-serif", fontWeight: 500, fontSize: 14, color: '#8b7aad' }}>
               <Download style={{ width: 15, height: 15 }} /> Download Report
             </button>
           </div>
