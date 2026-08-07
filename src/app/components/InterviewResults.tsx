@@ -293,7 +293,7 @@ export function InterviewResults({ results, onRestart, onSignOut }: InterviewRes
             <UserBadge user={getCurrentUser()} compact />
             <GameHUD />
             <SignOutButton onSignOut={onSignOut} compact />
- 52bfccd1dfb2309d79f11e40d440b9d6d81863fb
+ 
             <button onClick={handleExportPDF} style={{ display: 'flex', alignItems: 'center', gap: 7, padding: '8px 16px', borderRadius: 10, border: '1px solid rgba(168,85,247,0.25)', background: 'transparent', cursor: 'pointer', color: '#8b7aad', fontSize: 13, fontFamily: "'DM Sans', sans-serif", fontWeight: 500 }}>
               <Download style={{ width: 13, height: 13 }} /> Export PDF
             </button>

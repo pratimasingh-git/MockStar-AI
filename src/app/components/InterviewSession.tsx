@@ -88,6 +88,8 @@ export function InterviewSession({ resumeData, onComplete, onSignOut }: Intervie
             role_applied: resumeData.target_role,
           }),
         });
+        // re-attach the stream any time the <video> element (re)mounts
+ 
         const startData = await startRes.json();
         const newSessionId = startData.session.id;
         setSessionId(newSessionId);
@@ -167,6 +169,9 @@ export function InterviewSession({ resumeData, onComplete, onSignOut }: Intervie
         const stream = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
         streamRef.current = stream;
         if (videoRef.current) videoRef.current.srcObject = stream;
+        // sync tracks to current toggle state immediately after stream is ready
+        stream.getVideoTracks().forEach(track => { track.enabled = videoOn; });
+        stream.getAudioTracks().forEach(track => { track.enabled = isRecording; });
       } catch (err) {
         console.error('Camera/mic permission denied or unavailable:', err);
         setVideoOn(false);
@@ -179,14 +184,7 @@ export function InterviewSession({ resumeData, onComplete, onSignOut }: Intervie
     };
   }, []);
 
-  // toggle actual video/audio tracks when the buttons are clicked
-  useEffect(() => {
-    streamRef.current?.getVideoTracks().forEach(track => { track.enabled = videoOn; });
-  }, [videoOn]);
-
-  useEffect(() => {
-    streamRef.current?.getAudioTracks().forEach(track => { track.enabled = isRecording; });
-  }, [isRecording]);
+  
 
   // ─────────────────────────────────────────────────────────
   // 3. Real speech-to-text (Web Speech API)
@@ -307,7 +305,17 @@ export function InterviewSession({ resumeData, onComplete, onSignOut }: Intervie
     }, 1300);
     return () => clearInterval(t);
   }, [videoOn, scores]);
+function toggleMic() {
+    const next = !isRecording;
+    setIsRecording(next);
+    streamRef.current?.getAudioTracks().forEach(track => { track.enabled = next; });
+  }
 
+  function toggleVideo() {
+    const next = !videoOn;
+    setVideoOn(next);
+    streamRef.current?.getVideoTracks().forEach(track => { track.enabled = next; });
+  }
   // send a body-language snapshot to the backend every 4s
   useEffect(() => {
     if (!sessionId) return;
@@ -518,8 +526,8 @@ export function InterviewSession({ resumeData, onComplete, onSignOut }: Intervie
 
               <div style={{ position: 'absolute', bottom: 8, right: 8, display: 'flex', gap: 6 }}>
                 {[
-                  { active: isRecording, onClick: () => setIsRecording(!isRecording), On: Mic, Off: MicOff },
-                  { active: videoOn, onClick: () => setVideoOn(!videoOn), On: Video, Off: VideoOff },
+                  { active: isRecording, onClick: toggleMic, On: Mic, Off: MicOff },
+                  { active: videoOn, onClick: toggleVideo, On: Video, Off: VideoOff },
                 ].map(({ active, onClick, On, Off }, i) => (
                   <button key={i} onClick={onClick} style={{ width: 28, height: 28, borderRadius: '50%', border: 'none', cursor: 'pointer', display: 'flex', alignItems: 'center', justifyContent: 'center', background: active ? 'rgba(255,255,255,0.12)' : 'rgba(244,63,94,0.85)', backdropFilter: 'blur(4px)', transition: 'all 0.2s' }}>
                     {active ? <On style={{ width: 13, height: 13, color: '#f0ebff' }} /> : <Off style={{ width: 13, height: 13, color: '#fff' }} />}
