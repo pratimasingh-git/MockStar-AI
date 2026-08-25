@@ -33,6 +33,6 @@ MockStar-AI/
 - **AI-generated interview questions** Γgrounded in the candidate's actual resume, never repeats a question within a session
 - **Voice interaction** Γquestions can be read aloud and answers can be spoken (via browser Web Speech API)
 - **Answer scoring** Γ each answer scored for relevance, depth, and clarity, with specific feedback
-- **Body language analysis** ΓÇö webcam-based tracking of eye contact, posture, expression, and gestures (in-browser via MediaPipe)
+- **Body language analysis** Γ webcam-based tracking of eye contact, posture, expression, and gestures (in-browser via MediaPipe)
 - **Final report** Γcombined score (70% answer quality + 30% body language) with strengths, weaknesses, and improvement tips
 
